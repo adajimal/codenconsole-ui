@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Code N Console — Autopilot Studio</title>
+  <style>
+    :root {
+      --bg: #0B0F17; --card: #111827; --border: #1E293B;
+      --text: #F8FAFC; --muted: #94A3B8; --cyan: #38BDF8;
+      --green: #10B981; --amber: #F59E0B; --red: #EF4444;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; max-width: 720px; margin-inline: auto; }
+    header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 12px; margin-bottom: 16px; }
+    h1 { font-size: 18px; letter-spacing: 2px; margin: 0; color: var(--cyan); }
+    .btn { background: #1E293B; color: var(--text); border: 1px solid #334155; padding: 10px 14px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .btn-primary { background: var(--cyan); color: #0B0F17; border: none; }
+    .btn-green { background: var(--green); color: #0B0F17; border: none; }
+    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 16px; }
+    input, select, textarea { width: 100%; background: #0B0F17; border: 1px solid var(--border); color: var(--text); padding: 10px; border-radius: 10px; font-size: 14px; margin-top: 6px; margin-bottom: 10px; }
+    .stats-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+    .stat-box { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px; text-align: center; }
+    .stat-num { font-size: 20px; font-weight: 700; color: var(--cyan); }
+    .stat-lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+    .item-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; }
+    .READY { background: rgba(56,189,248,0.15); color: var(--cyan); }
+    .IDEA { background: rgba(245,158,11,0.15); color: var(--amber); }
+    .POSTED { background: rgba(16,185,129,0.15); color: var(--green); }
+    .metrics-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; background: #0B0F17; padding: 10px; border-radius: 10px; font-size: 12px; }
+    .metrics-grid span { color: var(--muted); display: block; font-size: 10px; }
+    .row-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 14px; overflow-x: auto; }
+    .tab { padding: 7px 14px; border-radius: 20px; background: var(--card); border: 1px solid var(--border); color: var(--muted); font-size: 13px; cursor: pointer; }
+    .tab.active { background: var(--cyan); color: #0B0F17; font-weight: 700; border-color: var(--cyan); }
+    #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--green); color: #0B0F17; padding: 10px 18px; border-radius: 24px; font-weight: 700; font-size: 13px; display: none; z-index: 99; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>CODE N CONSOLE</h1>
+    <button class="btn btn-sm" onclick="toggleSettings()">⚙ GitHub Token</button>
+  </header>
+
+  <div id="settingsPanel" class="panel" style="display:none;">
+    <label style="font-size:12px;color:var(--muted);">GitHub Personal Access Token (Contents + Actions Read/Write)</label>
+    <input type="password" id="ghToken" placeholder="github_pat_..." />
+    <button class="btn btn-primary" onclick="saveSettings()">Save & Connect</button>
+  </div>
+
+  <div class="stats-bar">
+    <div class="stat-box"><div class="stat-num" id="totViews">0</div><div class="stat-lbl">Total Views</div></div>
+    <div class="stat-box"><div class="stat-num" id="totPosted">0</div><div class="stat-lbl">Posted</div></div>
+    <div class="stat-box"><div class="stat-num" id="totQueued">0</div><div class="stat-lbl">In Queue</div></div>
+  </div>
+
+  <div class="panel" id="strategyBox" style="display:none;">
+    <div style="font-size:11px;color:var(--cyan);font-weight:700;margin-bottom:4px;">AI GROWTH STRATEGY</div>
+    <div id="strategyText" style="font-size:13px;color:var(--muted);line-height:1.4;white-space:pre-line;"></div>
+  </div>
+
+  <div class="panel">
+    <div style="font-size:13px;font-weight:700;margin-bottom:6px;">+ Add New Reel Idea</div>
+    <input type="text" id="newTopic" placeholder="e.g., How Anti-Cheat Detects Kernel Cheats in Games" />
+    <div style="display:flex;gap:8px;">
+      <select id="newCat">
+        <option>Everyday Tech</option>
+        <option>Gaming Tech</option>
+        <option>Hardware</option>
+        <option>Coding & Math</option>
+      </select>
+      <select id="newStatus">
+        <option value="READY">READY (Next Up)</option>
+        <option value="IDEA">IDEA (Backlog)</option>
+      </select>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="btn btn-primary" onclick="addIdea()">Add Idea</button>
+      <button class="btn btn-green" onclick="triggerWorkflow('publish')">▶ Publish Reel Now</button>
+      <button class="btn" onclick="triggerWorkflow('sync_stats')">↻ Sync IG Stats</button>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" onclick="setFilter('ALL', this)">All</div>
+    <div class="tab" onclick="setFilter('READY', this)">Ready</div>
+    <div class="tab" onclick="setFilter('IDEA', this)">Ideas</div>
+    <div class="tab" onclick="setFilter('POSTED', this)">Posted & Stats</div>
+  </div>
+
+  <div id="listContainer"></div>
+  <div id="toast">Saved!</div>
+
+<script>
+const OWNER = "adajimal";
+const REPO = "codenconsole-autopilot";
+const FILE_PATH = "posted_topics.json";
+
+let db = { strategy_notes: "", items: [] };
+let fileSha = "";
+let currentFilter = "ALL";
+
+function getToken() { return localStorage.getItem("cnc_gh_token") || ""; }
+function toggleSettings() {
+  const p = document.getElementById("settingsPanel");
+  p.style.display = p.style.display === "none" ? "block" : "none";
+  document.getElementById("ghToken").value = getToken();
+}
+function saveSettings() {
+  localStorage.setItem("cnc_gh_token", document.getElementById("ghToken").value.trim());
+  document.getElementById("settingsPanel").style.display = "none";
+  loadData();
+}
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.style.display = "block";
+  setTimeout(() => t.style.display = "none", 2600);
+}
+
+async function loadData() {
+  const token = getToken();
+  if (!token) { document.getElementById("settingsPanel").style.display = "block"; return; }
+  const res = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${FILE_PATH}`, {
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" }
+  });
+  if (!res.ok) { toast("Check GitHub Token permissions"); return; }
+  const data = await res.json();
+  fileSha = data.sha;
+  const decoded = decodeURIComponent(escape(atob(data.content.replace(/\n/g, ""))));
+  db = JSON.parse(decoded);
+  render();
+}
+
+async function saveData(commitMsg = "Update ideas & stats from mobile UI") {
+  const token = getToken();
+  const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(db, null, 2))));
+  const res = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${FILE_PATH}`, {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ message: commitMsg, content: encoded, sha: fileSha })
+  });
+  if (res.ok) {
+    const out = await res.json();
+    fileSha = out.content.sha;
+    render();
+    toast("Saved to GitHub!");
+  } else {
+    toast("Save failed — refresh & retry");
+  }
+}
+
+function setFilter(f, el) {
+  currentFilter = f;
+  document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+  el.classList.add("active");
+  render();
+}
+
+function render() {
+  const items = db.items || [];
+  let views = 0, posted = 0, queued = 0;
+  items.forEach(it => {
+    views += Number(it.stats?.views || 0);
+    if (it.status === "POSTED") posted++; else queued++;
+  });
+  document.getElementById("totViews").textContent = views.toLocaleString();
+  document.getElementById("totPosted").textContent = posted;
+  document.getElementById("totQueued").textContent = queued;
+
+  if (db.strategy_notes) {
+    document.getElementById("strategyBox").style.display = "block";
+    document.getElementById("strategyText").textContent = db.strategy_notes;
+  }
+
+  const filtered = currentFilter === "ALL" ? items : items.filter(i => i.status === currentFilter);
+  const container = document.getElementById("listContainer");
+  container.innerHTML = filtered.map(it => {
+    const s = it.stats || { views:0, likes:0, comments:0, shares:0, saves:0, avg_watch_sec:0 };
+    return `
+      <div class="item-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <span class="badge ${it.status}">${it.status}</span>
+          <span style="font-size:11px;color:var(--muted);">${it.category} ${it.posted_at ? "• " + it.posted_at : ""}</span>
+        </div>
+        <div style="font-size:15px;font-weight:600;line-height:1.35;">${it.topic}</div>
+        ${it.hook ? `<div style="font-size:12px;color:var(--muted);margin-top:6px;">Hook: "${it.hook}"</div>` : ""}
+        ${it.status === "POSTED" ? `
+          <div class="metrics-grid">
+            <div><span>VIEWS</span><strong>${s.views}</strong></div>
+            <div><span>LIKES</span><strong>${s.likes}</strong></div>
+            <div><span>COMMENTS</span><strong>${s.comments}</strong></div>
+            <div><span>SHARES</span><strong>${s.shares}</strong></div>
+            <div><span>SAVES</span><strong>${s.saves}</strong></div>
+            <div><span>AVG WATCH</span><strong>${s.avg_watch_sec}s</strong></div>
+          </div>` : ""}
+        <div class="row-actions">
+          ${it.status !== "READY" ? `<button class="btn btn-sm" onclick="setStatus(${it.id}, 'READY')">Set READY</button>` : ""}
+          ${it.status !== "IDEA" ? `<button class="btn btn-sm" onclick="setStatus(${it.id}, 'IDEA')">Set IDEA</button>` : ""}
+          <button class="btn btn-sm" onclick="editStats(${it.id})">Edit Stats</button>
+          <button class="btn btn-sm" style="color:var(--red);" onclick="deleteItem(${it.id})">Delete</button>
+        </div>
+      </div>`;
+  }).join("");
+}
+
+async function addIdea() {
+  const topic = document.getElementById("newTopic").value.trim();
+  if (!topic) return;
+  const nextId = Math.max(0, ...db.items.map(i => i.id || 0)) + 1;
+  db.items.unshift({
+    id: nextId,
+    topic,
+    category: document.getElementById("newCat").value,
+    status: document.getElementById("newStatus").value,
+    posted_at: "", media_id: "", hook: "",
+    stats: { views: 0, likes: 0, comments: 0, shares: 0, saves: 0, avg_watch_sec: 0 }
+  });
+  document.getElementById("newTopic").value = "";
+  await saveData("Add new Reel idea");
+}
+
+async function setStatus(id, status) {
+  const it = db.items.find(i => i.id === id);
+  if (it) { it.status = status; await saveData(`Set status ${status}`); }
+}
+
+async function editStats(id) {
+  const it = db.items.find(i => i.id === id);
+  if (!it) return;
+  const s = it.stats || {};
+  const v = prompt("Views:", s.views ?? 0); if (v === null) return;
+  const l = prompt("Likes:", s.likes ?? 0);
+  const sh = prompt("Shares:", s.shares ?? 0);
+  const sv = prompt("Saves:", s.saves ?? 0);
+  it.stats = { ...s, views: Number(v)||0, likes: Number(l)||0, shares: Number(sh)||0, saves: Number(sv)||0 };
+  await saveData("Manual stats update");
+}
+
+async function deleteItem(id) {
+  if (!confirm("Delete this item?")) return;
+  db.items = db.items.filter(i => i.id !== id);
+  await saveData("Delete Reel item");
+}
+
+async function triggerWorkflow(mode) {
+  const token = getToken();
+  const res = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/actions/workflows/daily_reel.yml/dispatches`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ ref: "main", inputs: { mode } })
+  });
+  toast(res.ok ? `Triggered '${mode}'! Check Instagram in ~5 mins.` : "Failed — ensure Actions write permission");
+}
+
+loadData();
+</script>
+</body>
+</html>
