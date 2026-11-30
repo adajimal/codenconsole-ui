@@ -19,7 +19,13 @@
     .btn-green { background: var(--green); color: #0B0F17; border: none; }
     .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
     .panel { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 16px; }
-    input, select, textarea { width: 100%; background: #0B0F17; border: 1px solid var(--border); color: var(--text); padding: 10px; border-radius: 10px; font-size: 14px; margin-top: 6px; margin-bottom: 10px; }
+    input, select, textarea { width: 100%; background: #0B0F17; border: 1px solid var(--border); color: var(--text); padding: 10px; border-radius: 10px; font-size: 14px; margin-top: 4px; margin-bottom: 10px; }
+    .timer-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+    @media (max-width: 540px) { .timer-grid { grid-template-columns: 1fr; } }
+    .timer-card { background: linear-gradient(145deg, #111827, #0E1525); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
+    .timer-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; }
+    .timer-value { font-size: 17px; font-weight: 700; color: var(--green); font-variant-numeric: tabular-nums; }
+    .timer-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
     .stats-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
     .stat-box { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px; text-align: center; }
     .stat-num { font-size: 20px; font-weight: 700; color: var(--cyan); }
@@ -31,6 +37,10 @@
     .POSTED { background: rgba(16,185,129,0.15); color: var(--green); }
     .metrics-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; background: #0B0F17; padding: 10px; border-radius: 10px; font-size: 12px; }
     .metrics-grid span { color: var(--muted); display: block; font-size: 10px; }
+    .edit-box { background: #0B0F17; border: 1px solid #334155; border-radius: 12px; padding: 12px; margin-top: 12px; }
+    .edit-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .edit-grid label { font-size: 11px; color: var(--muted); display: block; }
+    .edit-grid input { margin-bottom: 4px; padding: 8px; font-size: 13px; }
     .row-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
     .tabs { display: flex; gap: 8px; margin-bottom: 14px; overflow-x: auto; }
     .tab { padding: 7px 14px; border-radius: 20px; background: var(--card); border: 1px solid var(--border); color: var(--muted); font-size: 13px; cursor: pointer; }
@@ -48,6 +58,20 @@
     <label style="font-size:12px;color:var(--muted);">GitHub Personal Access Token (Contents + Actions Read/Write)</label>
     <input type="password" id="ghToken" placeholder="github_pat_..." />
     <button class="btn btn-primary" onclick="saveSettings()">Save & Connect</button>
+  </div>
+
+  <!-- Live Last Reel & Next Scheduled Countdown -->
+  <div class="timer-grid">
+    <div class="timer-card">
+      <div class="timer-label">Last Reel Posted</div>
+      <div class="timer-value" id="lastPostedRel" style="color:var(--cyan);">Loading...</div>
+      <div class="timer-sub" id="lastPostedExact">—</div>
+    </div>
+    <div class="timer-card">
+      <div class="timer-label">Next Reel Scheduled</div>
+      <div class="timer-value" id="nextCountdown">--h --m --s to go</div>
+      <div class="timer-sub" id="nextSchedExact">Daily at 6:30 PM IST</div>
+    </div>
   </div>
 
   <div class="stats-bar">
@@ -79,7 +103,7 @@
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <button class="btn btn-primary" onclick="addIdea()">Add Idea</button>
       <button class="btn btn-green" onclick="triggerWorkflow('publish')">▶ Publish Reel Now</button>
-      <button class="btn" onclick="triggerWorkflow('sync_stats')">↻ Sync IG Stats</button>
+      <button class="btn" onclick="triggerWorkflow('sync_stats')">↻ Sync Live IG Stats</button>
     </div>
   </div>
 
@@ -101,6 +125,7 @@ const FILE_PATH = "posted_topics.json";
 let db = { strategy_notes: "", items: [] };
 let fileSha = "";
 let currentFilter = "ALL";
+let openEditId = null;
 
 function getToken() { return localStorage.getItem("cnc_gh_token") || ""; }
 function toggleSettings() {
@@ -119,6 +144,76 @@ function toast(msg) {
   setTimeout(() => t.style.display = "none", 2600);
 }
 
+function parseItemDate(it) {
+  if (it.posted_iso) {
+    const d = new Date(it.posted_iso);
+    if (!isNaN(d)) return d;
+  }
+  if (it.posted_at) {
+    // Parse "YYYY-MM-DD HH:MM IST"
+    const clean = it.posted_at.replace(" IST", "").trim().replace(" ", "T") + "+05:30";
+    const d = new Date(clean);
+    if (!isNaN(d)) return d;
+  }
+  return null;
+}
+
+function formatRelativeAgo(pastDate) {
+  const diffSec = Math.max(0, Math.floor((Date.now() - pastDate.getTime()) / 1000));
+  const days = Math.floor(diffSec / 86400);
+  const hrs = Math.floor((diffSec % 86400) / 3600);
+  const mins = Math.floor((diffSec % 3600) / 60);
+  if (days > 0) return `${days}d ${hrs}h ago`;
+  if (hrs > 0) return `${hrs}h ${mins}m ago`;
+  if (mins > 0) return `${mins} mins ago`;
+  return `${diffSec} secs ago`;
+}
+
+function updateLiveTimers() {
+  const now = new Date();
+  const postedDates = (db.items || [])
+    .filter(i => i.status === "POSTED")
+    .map(parseItemDate)
+    .filter(Boolean)
+    .sort((a, b) => b - a);
+
+  const lastDate = postedDates[0] || null;
+  if (lastDate) {
+    const dayName = lastDate.toLocaleDateString("en-IN", { weekday: "long", timeZone: "Asia/Kolkata" });
+    const fullStr = lastDate.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
+    document.getElementById("lastPostedRel").textContent = `${formatRelativeAgo(lastDate)} on ${dayName}`;
+    document.getElementById("lastPostedExact").textContent = `Posted ${fullStr} IST`;
+  } else {
+    document.getElementById("lastPostedRel").textContent = "No posted Reels yet";
+    document.getElementById("lastPostedExact").textContent = "Click Publish Reel Now to start";
+  }
+
+  // Next daily schedule is 18:30 IST (13:00 UTC)
+  const nextRun = new Date();
+  nextRun.setUTCHours(13, 0, 0, 0);
+  if (nextRun <= now) {
+    nextRun.setUTCDate(nextRun.getUTCDate() + 1);
+  }
+  // If a Reel was already posted within the last 12 hours, advance schedule to next day
+  if (lastDate && (now - lastDate) < 12 * 3600 * 1000 && (nextRun - lastDate) < 12 * 3600 * 1000) {
+    nextRun.setUTCDate(nextRun.getUTCDate() + 1);
+  }
+
+  const remSec = Math.max(0, Math.floor((nextRun - now) / 1000));
+  const d = Math.floor(remSec / 86400);
+  const h = Math.floor((remSec % 86400) / 3600);
+  const m = Math.floor((remSec % 3600) / 60);
+  const s = remSec % 60;
+  const pad = n => String(n).padStart(2, "0");
+
+  const prefix = d > 0 ? `${d}d ${pad(h)}h ${pad(m)}m ${pad(s)}s` : `${pad(h)}h ${pad(m)}m ${pad(s)}s`;
+  document.getElementById("nextCountdown").textContent = `${prefix} to go`;
+  const nextDay = nextRun.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+  document.getElementById("nextSchedExact").textContent = `Scheduled for ${nextDay}, 6:30 PM IST`;
+}
+
+setInterval(updateLiveTimers, 1000);
+
 async function loadData() {
   const token = getToken();
   if (!token) { document.getElementById("settingsPanel").style.display = "block"; return; }
@@ -131,6 +226,7 @@ async function loadData() {
   const decoded = decodeURIComponent(escape(atob(data.content.replace(/\n/g, ""))));
   db = JSON.parse(decoded);
   render();
+  updateLiveTimers();
 }
 
 async function saveData(commitMsg = "Update ideas & stats from mobile UI") {
@@ -145,6 +241,7 @@ async function saveData(commitMsg = "Update ideas & stats from mobile UI") {
     const out = await res.json();
     fileSha = out.content.sha;
     render();
+    updateLiveTimers();
     toast("Saved to GitHub!");
   } else {
     toast("Save failed — refresh & retry");
@@ -156,6 +253,32 @@ function setFilter(f, el) {
   document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
   el.classList.add("active");
   render();
+}
+
+function toggleEditForm(id) {
+  openEditId = (openEditId === id) ? null : id;
+  render();
+}
+
+async function saveAllStats(id) {
+  const it = db.items.find(i => i.id === id);
+  if (!it) return;
+  it.stats = {
+    views: Number(document.getElementById(`in_views_${id}`).value) || 0,
+    likes: Number(document.getElementById(`in_likes_${id}`).value) || 0,
+    comments: Number(document.getElementById(`in_comments_${id}`).value) || 0,
+    shares: Number(document.getElementById(`in_shares_${id}`).value) || 0,
+    saves: Number(document.getElementById(`in_saves_${id}`).value) || 0,
+    avg_watch_sec: Number(document.getElementById(`in_watch_${id}`).value) || 0
+  };
+  const dtVal = document.getElementById(`in_date_${id}`).value.trim();
+  if (dtVal) {
+    it.posted_at = dtVal;
+    const parsed = new Date(dtVal.replace(" IST", "").trim().replace(" ", "T") + "+05:30");
+    if (!isNaN(parsed)) it.posted_iso = parsed.toISOString();
+  }
+  openEditId = null;
+  await saveData(`Update all stats for item #${id}`);
 }
 
 function render() {
@@ -178,6 +301,7 @@ function render() {
   const container = document.getElementById("listContainer");
   container.innerHTML = filtered.map(it => {
     const s = it.stats || { views:0, likes:0, comments:0, shares:0, saves:0, avg_watch_sec:0 };
+    const isEditing = (openEditId === it.id);
     return `
       <div class="item-card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
@@ -186,6 +310,7 @@ function render() {
         </div>
         <div style="font-size:15px;font-weight:600;line-height:1.35;">${it.topic}</div>
         ${it.hook ? `<div style="font-size:12px;color:var(--muted);margin-top:6px;">Hook: "${it.hook}"</div>` : ""}
+
         ${it.status === "POSTED" ? `
           <div class="metrics-grid">
             <div><span>VIEWS</span><strong>${s.views}</strong></div>
@@ -195,10 +320,31 @@ function render() {
             <div><span>SAVES</span><strong>${s.saves}</strong></div>
             <div><span>AVG WATCH</span><strong>${s.avg_watch_sec}s</strong></div>
           </div>` : ""}
+
+        ${isEditing ? `
+          <div class="edit-box">
+            <div style="font-size:12px;font-weight:700;color:var(--cyan);margin-bottom:8px;">Edit All Reel Metrics & Date</div>
+            <div class="edit-grid">
+              <div><label>Views</label><input type="number" id="in_views_${it.id}" value="${s.views ?? 0}" /></div>
+              <div><label>Likes</label><input type="number" id="in_likes_${it.id}" value="${s.likes ?? 0}" /></div>
+              <div><label>Comments</label><input type="number" id="in_comments_${it.id}" value="${s.comments ?? 0}" /></div>
+              <div><label>Shares</label><input type="number" id="in_shares_${it.id}" value="${s.shares ?? 0}" /></div>
+              <div><label>Saves</label><input type="number" id="in_saves_${it.id}" value="${s.saves ?? 0}" /></div>
+              <div><label>Avg Watch (sec)</label><input type="number" step="0.1" id="in_watch_${it.id}" value="${s.avg_watch_sec ?? 0}" /></div>
+            </div>
+            <label style="font-size:11px;color:var(--muted);display:block;margin-top:4px;">Posted Time (YYYY-MM-DD HH:MM IST)</label>
+            <input type="text" id="in_date_${it.id}" value="${it.posted_at || ''}" placeholder="2026-11-30 18:30 IST" />
+            <div style="display:flex;gap:8px;margin-top:6px;">
+              <button class="btn btn-primary btn-sm" onclick="saveAllStats(${it.id})">Save All</button>
+              <button class="btn btn-sm" onclick="toggleEditForm(${it.id})">Cancel</button>
+            </div>
+          </div>` : ""}
+
         <div class="row-actions">
           ${it.status !== "READY" ? `<button class="btn btn-sm" onclick="setStatus(${it.id}, 'READY')">Set READY</button>` : ""}
           ${it.status !== "IDEA" ? `<button class="btn btn-sm" onclick="setStatus(${it.id}, 'IDEA')">Set IDEA</button>` : ""}
-          <button class="btn btn-sm" onclick="editStats(${it.id})">Edit Stats</button>
+          ${it.status !== "POSTED" ? `<button class="btn btn-sm" style="color:var(--green);" onclick="setStatus(${it.id}, 'POSTED')">Set POSTED</button>` : ""}
+          <button class="btn btn-sm" onclick="toggleEditForm(${it.id})">${isEditing ? "Close Editor" : "Edit Stats"}</button>
           <button class="btn btn-sm" style="color:var(--red);" onclick="deleteItem(${it.id})">Delete</button>
         </div>
       </div>`;
@@ -214,7 +360,7 @@ async function addIdea() {
     topic,
     category: document.getElementById("newCat").value,
     status: document.getElementById("newStatus").value,
-    posted_at: "", media_id: "", hook: "",
+    posted_at: "", posted_iso: "", media_id: "", hook: "",
     stats: { views: 0, likes: 0, comments: 0, shares: 0, saves: 0, avg_watch_sec: 0 }
   });
   document.getElementById("newTopic").value = "";
@@ -223,19 +369,15 @@ async function addIdea() {
 
 async function setStatus(id, status) {
   const it = db.items.find(i => i.id === id);
-  if (it) { it.status = status; await saveData(`Set status ${status}`); }
-}
-
-async function editStats(id) {
-  const it = db.items.find(i => i.id === id);
   if (!it) return;
-  const s = it.stats || {};
-  const v = prompt("Views:", s.views ?? 0); if (v === null) return;
-  const l = prompt("Likes:", s.likes ?? 0);
-  const sh = prompt("Shares:", s.shares ?? 0);
-  const sv = prompt("Saves:", s.saves ?? 0);
-  it.stats = { ...s, views: Number(v)||0, likes: Number(l)||0, shares: Number(sh)||0, saves: Number(sv)||0 };
-  await saveData("Manual stats update");
+  it.status = status;
+  if (status === "POSTED" && !it.posted_at) {
+    const now = new Date();
+    it.posted_iso = now.toISOString();
+    const ist = new Date(now.getTime() + 5.5 * 3600 * 1000);
+    it.posted_at = ist.toISOString().slice(0, 16).replace("T", " ") + " IST";
+  }
+  await saveData(`Set status ${status}`);
 }
 
 async function deleteItem(id) {
@@ -251,7 +393,7 @@ async function triggerWorkflow(mode) {
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify({ ref: "main", inputs: { mode } })
   });
-  toast(res.ok ? `Triggered '${mode}'! Check Instagram in ~5 mins.` : "Failed — ensure Actions write permission");
+  toast(res.ok ? `Triggered '${mode}'! Refresh in ~2 mins.` : "Failed — ensure Actions write permission");
 }
 
 loadData();
