@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Code N Console — Autopilot Studio</title>
+  <title>Code N Console — 3D Autopilot Studio</title>
   <style>
     :root {
       --bg: #0B0F17; --card: #111827; --border: #1E293B;
@@ -12,9 +12,10 @@
     }
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; max-width: 720px; margin-inline: auto; }
-    header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 12px; margin-bottom: 16px; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 12px; margin-bottom: 16px; }
     h1 { font-size: 18px; letter-spacing: 2px; margin: 0; color: var(--cyan); }
     .btn { background: #1E293B; color: var(--text); border: 1px solid #334155; padding: 10px 14px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .btn:disabled { opacity: 0.35; cursor: not-allowed; }
     .btn-primary { background: var(--cyan); color: #0B0F17; border: none; }
     .btn-green { background: var(--green); color: #0B0F17; border: none; }
     .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
@@ -41,7 +42,8 @@
     .edit-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
     .edit-grid label { font-size: 11px; color: var(--muted); display: block; }
     .edit-grid input { margin-bottom: 4px; padding: 8px; font-size: 13px; }
-    .row-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .row-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
+    .order-btns { display: inline-flex; gap: 4px; margin-right: 4px; }
     .tabs { display: flex; gap: 8px; margin-bottom: 14px; overflow-x: auto; }
     .tab { padding: 7px 14px; border-radius: 20px; background: var(--card); border: 1px solid var(--border); color: var(--muted); font-size: 13px; cursor: pointer; }
     .tab.active { background: var(--cyan); color: #0B0F17; font-weight: 700; border-color: var(--cyan); }
@@ -50,8 +52,11 @@
 </head>
 <body>
   <header>
-    <h1>CODE N CONSOLE</h1>
-    <button class="btn btn-sm" onclick="toggleSettings()">⚙ GitHub Token</button>
+    <h1>CODE N CONSOLE · 3D</h1>
+    <div style="display:flex;gap:8px;">
+      <button class="btn btn-sm" onclick="loadData()" title="Reload latest JSON from GitHub">⟳ Refresh</button>
+      <button class="btn btn-sm" onclick="toggleSettings()">⚙ GitHub Token</button>
+    </div>
   </header>
 
   <div id="settingsPanel" class="panel" style="display:none;">
@@ -86,23 +91,29 @@
   </div>
 
   <div class="panel">
-    <div style="font-size:13px;font-weight:700;margin-bottom:6px;">+ Add New Reel Idea</div>
-    <input type="text" id="newTopic" placeholder="e.g., How Anti-Cheat Detects Kernel Cheats in Games" />
-    <div style="display:flex;gap:8px;">
-      <select id="newCat">
+    <div style="font-size:13px;font-weight:700;margin-bottom:6px;">+ Add New 3D Reel Idea & Workflow Controls</div>
+    <input type="text" id="newTopic" placeholder="e.g., How Tap-to-Pay Cards Work With Zero Battery" />
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <select id="newCat" style="flex:1;min-width:140px;">
         <option>Everyday Tech</option>
         <option>Gaming Tech</option>
         <option>Hardware</option>
         <option>Coding & Math</option>
       </select>
-      <select id="newStatus">
+      <select id="newStatus" style="flex:1;min-width:140px;">
         <option value="READY">READY (Next Up)</option>
         <option value="IDEA">IDEA (Backlog)</option>
+      </select>
+      <select id="voiceLang" style="flex:1;min-width:140px;">
+        <option value="english" selected>Voice: English</option>
+        <option value="hinglish">Voice: Hinglish</option>
+        <option value="both">Voice: Both</option>
       </select>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <button class="btn btn-primary" onclick="addIdea()">Add Idea</button>
       <button class="btn btn-green" onclick="triggerWorkflow('publish')">▶ Publish Reel Now</button>
+      <button class="btn" onclick="triggerWorkflow('render_only')">🎬 Render Only</button>
       <button class="btn" onclick="triggerWorkflow('sync_stats')">↻ Sync Live IG Stats</button>
     </div>
   </div>
@@ -141,7 +152,7 @@ function saveSettings() {
 function toast(msg) {
   const t = document.getElementById("toast");
   t.textContent = msg; t.style.display = "block";
-  setTimeout(() => t.style.display = "none", 2600);
+  setTimeout(() => t.style.display = "none", 2800);
 }
 
 function parseItemDate(it) {
@@ -150,7 +161,6 @@ function parseItemDate(it) {
     if (!isNaN(d)) return d;
   }
   if (it.posted_at) {
-    // Parse "YYYY-MM-DD HH:MM IST"
     const clean = it.posted_at.replace(" IST", "").trim().replace(" ", "T") + "+05:30";
     const d = new Date(clean);
     if (!isNaN(d)) return d;
@@ -188,13 +198,9 @@ function updateLiveTimers() {
     document.getElementById("lastPostedExact").textContent = "Click Publish Reel Now to start";
   }
 
-  // Next daily schedule is 18:30 IST (13:00 UTC)
   const nextRun = new Date();
   nextRun.setUTCHours(13, 0, 0, 0);
-  if (nextRun <= now) {
-    nextRun.setUTCDate(nextRun.getUTCDate() + 1);
-  }
-  // If a Reel was already posted within the last 12 hours, advance schedule to next day
+  if (nextRun <= now) nextRun.setUTCDate(nextRun.getUTCDate() + 1);
   if (lastDate && (now - lastDate) < 12 * 3600 * 1000 && (nextRun - lastDate) < 12 * 3600 * 1000) {
     nextRun.setUTCDate(nextRun.getUTCDate() + 1);
   }
@@ -217,7 +223,7 @@ setInterval(updateLiveTimers, 1000);
 async function loadData() {
   const token = getToken();
   if (!token) { document.getElementById("settingsPanel").style.display = "block"; return; }
-  const res = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${FILE_PATH}`, {
+  const res = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${FILE_PATH}?t=${Date.now()}`, {
     headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" }
   });
   if (!res.ok) { toast("Check GitHub Token permissions"); return; }
@@ -260,6 +266,23 @@ function toggleEditForm(id) {
   render();
 }
 
+async function moveItem(id, direction) {
+  const items = db.items || [];
+  const filtered = currentFilter === "ALL" ? items : items.filter(i => i.status === currentFilter);
+  const fIdx = filtered.findIndex(i => i.id === id);
+  const targetFIdx = fIdx + direction;
+  if (fIdx < 0 || targetFIdx < 0 || targetFIdx >= filtered.length) return;
+
+  const swapId = filtered[targetFIdx].id;
+  const idxA = items.findIndex(i => i.id === id);
+  const idxB = items.findIndex(i => i.id === swapId);
+  if (idxA < 0 || idxB < 0) return;
+
+  [items[idxA], items[idxB]] = [items[idxB], items[idxA]];
+  render();
+  await saveData(`Reorder item #${id} ${direction < 0 ? "up" : "down"}`);
+}
+
 async function saveAllStats(id) {
   const it = db.items.find(i => i.id === id);
   if (!it) return;
@@ -299,14 +322,16 @@ function render() {
 
   const filtered = currentFilter === "ALL" ? items : items.filter(i => i.status === currentFilter);
   const container = document.getElementById("listContainer");
-  container.innerHTML = filtered.map(it => {
+  container.innerHTML = filtered.map((it, idx) => {
     const s = it.stats || { views:0, likes:0, comments:0, shares:0, saves:0, avg_watch_sec:0 };
     const isEditing = (openEditId === it.id);
+    const isFirst = idx === 0;
+    const isLast = idx === filtered.length - 1;
     return `
       <div class="item-card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
           <span class="badge ${it.status}">${it.status}</span>
-          <span style="font-size:11px;color:var(--muted);">${it.category} ${it.posted_at ? "• " + it.posted_at : ""}</span>
+          <span style="font-size:11px;color:var(--muted);">${it.category}${it.archetype ? " · " + it.archetype : ""} ${it.posted_at ? "• " + it.posted_at : ""}</span>
         </div>
         <div style="font-size:15px;font-weight:600;line-height:1.35;">${it.topic}</div>
         ${it.hook ? `<div style="font-size:12px;color:var(--muted);margin-top:6px;">Hook: "${it.hook}"</div>` : ""}
@@ -341,6 +366,10 @@ function render() {
           </div>` : ""}
 
         <div class="row-actions">
+          <span class="order-btns">
+            <button class="btn btn-sm" ${isFirst ? "disabled" : ""} onclick="moveItem(${it.id}, -1)" title="Move Up">↑</button>
+            <button class="btn btn-sm" ${isLast ? "disabled" : ""} onclick="moveItem(${it.id}, 1)" title="Move Down">↓</button>
+          </span>
           ${it.status !== "READY" ? `<button class="btn btn-sm" onclick="setStatus(${it.id}, 'READY')">Set READY</button>` : ""}
           ${it.status !== "IDEA" ? `<button class="btn btn-sm" onclick="setStatus(${it.id}, 'IDEA')">Set IDEA</button>` : ""}
           ${it.status !== "POSTED" ? `<button class="btn btn-sm" style="color:var(--green);" onclick="setStatus(${it.id}, 'POSTED')">Set POSTED</button>` : ""}
@@ -388,12 +417,21 @@ async function deleteItem(id) {
 
 async function triggerWorkflow(mode) {
   const token = getToken();
+  if (!token) { toggleSettings(); toast("Enter GitHub Token first"); return; }
+  const lang = document.getElementById("voiceLang").value;
   const res = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/actions/workflows/daily_reel.yml/dispatches`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ ref: "main", inputs: { mode } })
+    body: JSON.stringify({ ref: "main", inputs: { mode, lang } })
   });
-  toast(res.ok ? `Triggered '${mode}'! Refresh in ~2 mins.` : "Failed — ensure Actions write permission");
+  if (res.ok) {
+    toast(mode === "sync_stats" ? "Syncing IG Stats... auto-refreshing in 30s" : `Triggered '${mode}' (${lang})!`);
+    if (mode === "sync_stats") {
+      setTimeout(loadData, 30000);
+    }
+  } else {
+    toast("Failed — ensure Actions write permission");
+  }
 }
 
 loadData();
