@@ -76,6 +76,7 @@
       <div class="timer-label">Next Reel Scheduled</div>
       <div class="timer-value" id="nextCountdown">--h --m --s to go</div>
       <div class="timer-sub" id="nextSchedExact">Daily at 6:30 PM IST</div>
+      <div id="nextUpTopic" style="margin-top:6px;font-size:12px;color:var(--cyan);font-weight:600;line-height:1.3;">Next Up: Loading...</div>
     </div>
   </div>
 
@@ -216,6 +217,20 @@ function updateLiveTimers() {
   document.getElementById("nextCountdown").textContent = `${prefix} to go`;
   const nextDay = nextRun.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
   document.getElementById("nextSchedExact").textContent = `Scheduled for ${nextDay}, 6:30 PM IST`;
+
+  const items = db.items || [];
+  const nextItem =
+    items.find(i => (i.status || "").toUpperCase() === "READY") ||
+    items.find(i => (i.status || "").toUpperCase() === "IDEA") ||
+    null;
+  const nextUpEl = document.getElementById("nextUpTopic");
+  if (nextItem) {
+    nextUpEl.textContent = `Next Up (${nextItem.status}): ${nextItem.topic}`;
+    nextUpEl.style.color = "var(--cyan)";
+  } else {
+    nextUpEl.textContent = "Next Up: Queue empty — add an idea!";
+    nextUpEl.style.color = "var(--amber)";
+  }
 }
 
 setInterval(updateLiveTimers, 1000);
