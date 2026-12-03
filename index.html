@@ -370,6 +370,7 @@ function render() {
             <button class="btn btn-sm" ${isFirst ? "disabled" : ""} onclick="moveItem(${it.id}, -1)" title="Move Up">↑</button>
             <button class="btn btn-sm" ${isLast ? "disabled" : ""} onclick="moveItem(${it.id}, 1)" title="Move Down">↓</button>
           </span>
+          ${it.status !== "POSTED" ? `<button class="btn btn-sm btn-green" onclick="publishItem(${it.id})">▶ Publish Now</button>` : ""}
           ${it.status !== "READY" ? `<button class="btn btn-sm" onclick="setStatus(${it.id}, 'READY')">Set READY</button>` : ""}
           ${it.status !== "IDEA" ? `<button class="btn btn-sm" onclick="setStatus(${it.id}, 'IDEA')">Set IDEA</button>` : ""}
           ${it.status !== "POSTED" ? `<button class="btn btn-sm" style="color:var(--green);" onclick="setStatus(${it.id}, 'POSTED')">Set POSTED</button>` : ""}
@@ -415,19 +416,30 @@ async function deleteItem(id) {
   await saveData("Delete Reel item");
 }
 
-async function triggerWorkflow(mode) {
+async function publishItem(id) {
+  const it = db.items.find(i => i.id === id);
+  if (!it) return;
+  if (!confirm(`Render & publish Reel #${id} now?\n\n"${it.topic}"`)) return;
+  await triggerWorkflow("publish", String(id));
+}
+
+async function triggerWorkflow(mode, topicId = "") {
   const token = getToken();
   if (!token) { toggleSettings(); toast("Enter GitHub Token first"); return; }
   const lang = document.getElementById("voiceLang").value;
   const res = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/actions/workflows/daily_reel.yml/dispatches`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ ref: "main", inputs: { mode, lang } })
+    body: JSON.stringify({ ref: "main", inputs: { mode, lang, topic_id: String(topicId) } })
   });
   if (res.ok) {
-    toast(mode === "sync_stats" ? "Syncing IG Stats... auto-refreshing in 30s" : `Triggered '${mode}' (${lang})!`);
     if (mode === "sync_stats") {
+      toast("Syncing IG Stats... auto-refreshing in 30s");
       setTimeout(loadData, 30000);
+    } else if (topicId) {
+      toast(`Publishing Reel #${topicId} (${lang})! Check IG in ~8-10 mins.`);
+    } else {
+      toast(`Triggered '${mode}' (${lang})!`);
     }
   } else {
     toast("Failed — ensure Actions write permission");
